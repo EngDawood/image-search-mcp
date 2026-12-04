@@ -1,0 +1,11 @@
+name = "image-search-mcp"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[vars]
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+USER_AGENT = "image-search-mcp/0.1.0 (https://github.com/EngDawood/image-search-mcp)"
