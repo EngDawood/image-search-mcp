@@ -10,6 +10,12 @@ export interface Tool {
   name: string;
   description: string;
   inputSchema: object;
+  /**
+   * Optional JSON Schema for the structured result (MCP 2025-06-18).
+   * When declared, a successful object result is also returned as
+   * `structuredContent` and MUST conform to this schema.
+   */
+  outputSchema?: object;
   handler: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>;
 }
 
@@ -39,8 +45,14 @@ export interface JsonRpcResponse {
     protocolVersion?: string;
     capabilities?: object;
     serverInfo?: { name: string; version: string };
-    tools?: Array<{ name: string; description: string; inputSchema: object }>;
+    tools?: Array<{
+      name: string;
+      description: string;
+      inputSchema: object;
+      outputSchema?: object;
+    }>;
     content?: Array<{ type: string; text: string }>;
+    structuredContent?: Record<string, unknown>;
     isError?: boolean;
     [key: string]: unknown;
   };
@@ -86,6 +98,9 @@ export class McpServer {
                 name: t.name,
                 description: t.description,
                 inputSchema: t.inputSchema,
+                ...(t.outputSchema !== undefined
+                  ? { outputSchema: t.outputSchema }
+                  : {}),
               })),
             },
           };
@@ -102,6 +117,18 @@ export class McpServer {
           if (!tool) return rpcError(id, -32601, `Tool not found: ${name}`);
           try {
             const result = await tool.handler(args, ctx);
+            // MCP 2025-06-18 structured content: an object result is
+            // returned as `structuredContent` for programmatic clients,
+            // with the same JSON serialized in a text block for backwards
+            // compatibility. Strings/arrays stay text-only (structured
+            // content is an object in this protocol revision), and error
+            // results never carry it.
+            const structured =
+              typeof result === "object" &&
+              result !== null &&
+              !Array.isArray(result)
+                ? (result as Record<string, unknown>)
+                : undefined;
             return {
               jsonrpc: "2.0",
               id,
@@ -115,6 +142,9 @@ export class McpServer {
                         : JSON.stringify(result),
                   },
                 ],
+                ...(structured !== undefined
+                  ? { structuredContent: structured }
+                  : {}),
                 isError: false,
               },
             };
