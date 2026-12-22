@@ -15,6 +15,60 @@ import type { Tool, ToolContext } from "./mcp-server.js";
 
 export const SERVER_INFO = { name: "image-search-mcp", version: "0.1.0" };
 
+const nullableString = { type: ["string", "null"] } as const;
+const nullableInteger = { type: ["integer", "null"] } as const;
+
+/** JSON Schema for one image result — mirrors `ImageResult` in commons.ts. */
+const IMAGE_SCHEMA = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    file_page_url: { type: "string" },
+    file_url: nullableString,
+    thumbnail_url: nullableString,
+    pageid: { type: "integer" },
+    description_url: { type: "string" },
+    width: nullableInteger,
+    height: nullableInteger,
+    size_bytes: { type: "integer" },
+    mime: nullableString,
+    license: nullableString,
+    artist: nullableString,
+    credit: nullableString,
+    attribution: { type: "string" },
+  },
+  // The always-present fields; pageid/description_url/size_bytes are
+  // omitted when the Commons API gives nothing for them.
+  required: [
+    "title",
+    "file_page_url",
+    "file_url",
+    "thumbnail_url",
+    "width",
+    "height",
+    "mime",
+    "license",
+    "artist",
+    "credit",
+    "attribution",
+  ],
+  additionalProperties: false,
+} as const;
+
+/** JSON Schema for the attribution block — mirrors `Attribution`. */
+const CREDIT_SCHEMA = {
+  type: "object",
+  properties: {
+    artist: { type: "string" },
+    credit: { type: "string" },
+    license: { type: "string" },
+    license_url: { type: "string" },
+    usage_terms: { type: "string" },
+    attribution_required: { type: "boolean" },
+  },
+  additionalProperties: false,
+} as const;
+
 function stringArg(args: Record<string, unknown>, name: string): string {
   const value = args[name];
   if (typeof value !== "string" || value.trim() === "") {
@@ -87,6 +141,17 @@ export function buildTools(): Tool[] {
         },
         required: ["query"],
       },
+      outputSchema: {
+        type: "object",
+        properties: {
+          images: { type: "array", items: IMAGE_SCHEMA },
+          total_count: { type: "integer" },
+          has_more: { type: "boolean" },
+          next_offset: nullableInteger,
+        },
+        required: ["images", "total_count", "has_more", "next_offset"],
+        additionalProperties: false,
+      },
       handler: async (args, ctx) => {
         const query = stringArg(args, "query");
         const limit = intArg(args, "limit", 12);
@@ -125,6 +190,17 @@ export function buildTools(): Tool[] {
           },
         },
         required: ["title"],
+      },
+      outputSchema: {
+        type: "object",
+        properties: {
+          image: IMAGE_SCHEMA,
+          description: { type: "string" },
+          credit: CREDIT_SCHEMA,
+          notice: { type: "string" },
+        },
+        required: ["image", "credit", "notice"],
+        additionalProperties: false,
       },
       handler: async (args, ctx) => {
         const title = stringArg(args, "title");

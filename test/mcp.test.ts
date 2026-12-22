@@ -13,6 +13,11 @@ function serverWithStubs() {
       properties: { text: { type: "string" } },
       required: ["text"],
     },
+    outputSchema: {
+      type: "object",
+      properties: { echoed: { type: "string" } },
+      required: ["echoed"],
+    },
     handler: async (args) => ({ echoed: args["text"] }),
   };
   const failing: Tool = {
@@ -69,6 +74,11 @@ describe("McpServer", () => {
           properties: { text: { type: "string" } },
           required: ["text"],
         },
+        outputSchema: {
+          type: "object",
+          properties: { echoed: { type: "string" } },
+          required: ["echoed"],
+        },
       },
       {
         name: "failing_tool",
@@ -93,6 +103,7 @@ describe("McpServer", () => {
       id: 3,
       result: {
         content: [{ type: "text", text: JSON.stringify({ echoed: "hello" }) }],
+        structuredContent: { echoed: "hello" },
         isError: false,
       },
     });
@@ -122,6 +133,7 @@ describe("McpServer", () => {
       ctx,
     );
     expect(res?.result?.isError).toBe(true);
+    expect(res?.result?.structuredContent).toBeUndefined();
     const content = res?.result?.content;
     expect(content).toBeDefined();
     expect(content![0]!.text).toBe(
