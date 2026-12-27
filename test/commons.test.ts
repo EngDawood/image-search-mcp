@@ -181,7 +181,7 @@ describe("searchImages", () => {
   it("throws a clear error on a non-200 response, never a crash", async () => {
     const { fetchFn } = mockFetch({ error: "boom" }, 503);
     await expect(
-      searchImages({ query: "tree" }, { fetchFn }),
+      searchImages({ query: "tree" }, { fetchFn, sleep: async () => {} }),
     ).rejects.toThrow(/Commons API request failed: 503/);
   });
 

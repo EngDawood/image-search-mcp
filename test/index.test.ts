@@ -72,9 +72,15 @@ describe("Worker fetch handler", () => {
     expect((await rpc(res)).result).toEqual({});
   });
 
-  it("POST /mcp with a notification returns 204 with no body", async () => {
+  it("POST /mcp with a notification returns 202 with no body", async () => {
     const res = await post({ jsonrpc: "2.0", method: "notifications/initialized" });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(202);
+    expect(await res.text()).toBe("");
+  });
+
+  it("POST /mcp accepts notifications it does not act on", async () => {
+    const res = await post({ jsonrpc: "2.0", method: "notifications/cancelled" });
+    expect(res.status).toBe(202);
   });
 
   it("POST /mcp with invalid JSON returns 400 parse error", async () => {

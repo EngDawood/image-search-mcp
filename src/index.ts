@@ -8,11 +8,16 @@
  *
  * Public and keyless: no auth, no tiers, no usage tracking.
  */
+import { TtlCache } from "./cache.js";
+import type { SearchResults } from "./commons.js";
 import { McpServer, isJsonRpcRequest, type ToolEnv } from "./mcp-server.js";
 import { buildTools, SERVER_INFO } from "./tools.js";
 
 const server = new McpServer(SERVER_INFO);
 for (const tool of buildTools()) server.register(tool);
+
+/** Repeat searches within 10 minutes are answered without calling Commons. */
+const searchCache = new TtlCache<SearchResults>(10 * 60_000, 200);
 
 const LANDING = `<!doctype html><html><head><meta charset="utf-8"><title>image-search-mcp</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:4rem auto;padding:0 1rem}code{background:#f3f3f3;padding:.1em .35em;border-radius:3px}</style>
@@ -103,10 +108,11 @@ export default {
       return withCors(rpcErr(id, -32600, "Invalid JSON-RPC"));
     }
 
-    const ctx = { env };
+    const ctx = { env, searchCache };
     const result = await server.handle(body, ctx);
     if (result === null) {
-      return new Response(null, { status: 204, headers: corsHeaders() });
+      // The MCP spec requires 202 Accepted for a notification.
+      return new Response(null, { status: 202, headers: corsHeaders() });
     }
     return withCors(json(result));
   },

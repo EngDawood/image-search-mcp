@@ -6,6 +6,9 @@
  * used: this server is public and keyless, so there is no tier concept.
  */
 
+import type { SearchCache } from "./commons.js";
+import type { Sleep } from "./retry.js";
+
 export interface Tool {
   name: string;
   description: string;
@@ -23,6 +26,8 @@ export interface ToolEnv {
 export interface ToolContext {
   env: ToolEnv;
   fetchFn?: typeof fetch;
+  searchCache?: SearchCache;
+  sleep?: Sleep;
 }
 
 export interface JsonRpcRequest {
@@ -63,6 +68,8 @@ export class McpServer {
     ctx: ToolContext,
   ): Promise<JsonRpcResponse | null> {
     const id = req.id ?? null;
+    // Notifications never get a reply, including ones this server ignores.
+    if (req.method.startsWith("notifications/")) return null;
     try {
       switch (req.method) {
         case "initialize":
@@ -75,8 +82,6 @@ export class McpServer {
               serverInfo: this.serverInfo,
             },
           };
-        case "notifications/initialized":
-          return null;
         case "tools/list":
           return {
             jsonrpc: "2.0",

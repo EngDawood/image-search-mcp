@@ -8,6 +8,14 @@
  * compositing images is not practical inside a Worker.
  */
 
+import type { TtlCache } from "./cache.js";
+import {
+  parseRetryAfter,
+  TransientError,
+  withRetry,
+  type Sleep,
+} from "./retry.js";
+
 export type ExtMetadataValue = {
   value?: string | number | boolean;
   source?: string;
@@ -192,7 +200,18 @@ export interface CommonsDeps {
   fetchFn?: typeof fetch;
   apiBase?: string;
   userAgent?: string;
+  /** Successful search results, keyed by request URL. Omit for no caching. */
+  searchCache?: SearchCache;
+  /** Wait between retries; injected by tests. */
+  sleep?: Sleep;
 }
+
+export interface SearchResults {
+  images: ImageResult[];
+  total_count: number;
+}
+
+export type SearchCache = TtlCache<SearchResults>;
 
 export interface ImageResult {
   title: string;
@@ -275,7 +294,17 @@ export function buildSearchUrl(
   return url.toString();
 }
 
-async function queryCommons<T>(url: string, deps: CommonsDeps): Promise<T> {
+/** MediaWiki error codes, sent with HTTP 200, that mean "try again shortly". */
+const TRANSIENT_CODES = new Set(["cirrussearch-too-busy-error", "ratelimited"]);
+
+function queryCommons<T>(url: string, deps: CommonsDeps): Promise<T> {
+  return withRetry(() => queryCommonsOnce<T>(url, deps), deps.sleep);
+}
+
+async function queryCommonsOnce<T>(
+  url: string,
+  deps: CommonsDeps,
+): Promise<T> {
   const fetchFn = deps.fetchFn ?? globalThis.fetch;
   const signal =
     typeof AbortSignal.timeout === "function"
@@ -289,9 +318,14 @@ async function queryCommons<T>(url: string, deps: CommonsDeps): Promise<T> {
     ...(signal ? { signal } : {}),
   });
   if (!res.ok) {
-    throw new Error(
-      `Commons API request failed: ${res.status} ${res.statusText}`,
-    );
+    const message = `Commons API request failed: ${res.status} ${res.statusText}`;
+    if (res.status === 429 || res.status === 503) {
+      throw new TransientError(
+        message,
+        parseRetryAfter(res.headers.get("Retry-After")),
+      );
+    }
+    throw new Error(message);
   }
   const body: unknown = await res.json();
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
@@ -304,7 +338,14 @@ async function queryCommons<T>(url: string, deps: CommonsDeps): Promise<T> {
   if (err !== undefined) {
     const code = typeof err.code === "string" ? err.code : "unknown";
     const info = typeof err.info === "string" ? `: ${err.info}` : "";
-    throw new Error(`Commons API error: ${code}${info}`);
+    const message = `Commons API error: ${code}${info}`;
+    if (TRANSIENT_CODES.has(code)) {
+      throw new TransientError(
+        message,
+        parseRetryAfter(res.headers.get("Retry-After")),
+      );
+    }
+    throw new Error(message);
   }
   return body as T;
 }
@@ -347,8 +388,11 @@ export function mapImage(page: CommonsPage): ImageResult {
 export async function searchImages(
   opts: SearchOptions,
   deps: CommonsDeps = {},
-): Promise<{ images: ImageResult[]; total_count: number }> {
+): Promise<SearchResults> {
   const url = buildSearchUrl(opts, deps);
+  // The URL carries every option that affects the result, filetype included.
+  const cached = deps.searchCache?.get(url);
+  if (cached) return cached;
   const body = await queryCommons<{
     query?: {
       searchinfo?: { totalhits?: number };
@@ -366,10 +410,12 @@ export async function searchImages(
   const images = ordered
     .map(mapImage)
     .filter((img) => mimeAllowed(img.mime, filetype));
-  return {
+  const results = {
     images,
     total_count: body.query?.searchinfo?.totalhits ?? 0,
   };
+  deps.searchCache?.set(url, results);
+  return results;
 }
 
 // --- Single-file info -------------------------------------------------------
