@@ -23,6 +23,12 @@ Paging: `next_offset` steps by the requested `limit`, and `total_count`
 is the API's total *before* the client-side mime filter (a page can hold
 fewer than `limit` images when non-matching mimes are filtered out).
 
+Structured output (MCP 2025-06-18): both tools declare an `outputSchema`
+in `tools/list`, and a successful call returns the result object as
+`structuredContent` alongside the same JSON serialized in a text content
+block, so programmatic clients can consume it without re-parsing text.
+Error results (`isError: true`) carry no `structuredContent`.
+
 ## Tools
 
 | Tool | What it does |

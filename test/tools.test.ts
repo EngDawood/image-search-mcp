@@ -181,4 +181,46 @@ describe("wikimedia_get_image tool", () => {
       "wikimedia_get_image",
     ]);
   });
+
+  it("declares an outputSchema for both tools in tools/list", async () => {
+    const { fetchFn } = mockFetch({});
+    const { server, ctx } = serverWithTools(fetchFn);
+    const res = await server.handle(
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      ctx,
+    );
+    const [search, get] = res?.result?.tools ?? [];
+    expect(search?.outputSchema).toMatchObject({
+      type: "object",
+      required: ["images", "total_count", "has_more", "next_offset"],
+    });
+    expect(get?.outputSchema).toMatchObject({
+      type: "object",
+      required: ["image", "credit", "notice"],
+    });
+  });
+
+  it("returns structuredContent identical to the text JSON for both tools", async () => {
+    const searchMock = mockFetch({
+      query: { searchinfo: { totalhits: 1 }, pages: [filePage] },
+    });
+    const searchSide = serverWithTools(searchMock.fetchFn);
+    const search = await callTool(
+      searchSide.server,
+      searchSide.ctx,
+      "wikimedia_search_images",
+      { query: "Socotra dragon tree" },
+    );
+    expect(search.res?.result?.structuredContent).toEqual(search.parsed);
+
+    const getMock = mockFetch({ query: { pages: [filePage] } });
+    const getSide = serverWithTools(getMock.fetchFn);
+    const get = await callTool(
+      getSide.server,
+      getSide.ctx,
+      "wikimedia_get_image",
+      { title: "Socotra dragon tree.jpg" },
+    );
+    expect(get.res?.result?.structuredContent).toEqual(get.parsed);
+  });
 });
