@@ -47,6 +47,8 @@ function depsFrom(ctx: ToolContext): CommonsDeps {
   const env = ctx.env;
   return {
     fetchFn: ctx.fetchFn,
+    searchCache: ctx.searchCache,
+    sleep: ctx.sleep,
     apiBase:
       typeof env["COMMONS_API"] === "string" ? env["COMMONS_API"] : undefined,
     userAgent:
