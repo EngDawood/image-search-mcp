@@ -41,9 +41,11 @@ Both tools call the official MediaWiki Action API on
 `prop=imageinfo`, `iiprop=url|size|mime|extmetadata`) with a descriptive
 `User-Agent`. No upstream key is needed.
 
-Commons search is often briefly overloaded. When it answers "too busy", 429
-or 503, the request is retried up to 3 times with increasing waits, honouring
-`Retry-After` (a wait over 10 seconds is reported as an error instead).
+Commons search is often briefly overloaded. Requests carry `maxlag=5`
+(Wikimedia's recommended value), so Commons can shed load when its replicas
+lag. When it answers "too busy", a `maxlag` error, 429 or 503, the request
+is retried up to 3 times with increasing waits, honouring `Retry-After`
+(a wait over 10 seconds is reported as an error instead).
 Successful searches are cached in memory for 10 minutes per Worker isolate.
 
 ## Use it
