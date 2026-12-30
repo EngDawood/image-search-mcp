@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { TtlCache } from "../src/cache.js";
 import {
+  buildFileUrl,
+  buildSearchUrl,
   getImageInfo,
   searchImages,
   type SearchResults,
@@ -81,6 +83,36 @@ describe("retry", () => {
   it("covers single-file lookups too", async () => {
     const t = setup(limited(), ok);
     expect((await getImageInfo("A.jpg", t.deps)).image.title).toBe("File:A.jpg");
+  });
+
+  it("sends maxlag=5 on search and single-file requests", () => {
+    expect(new URL(buildSearchUrl({ query: "x" })).searchParams.get("maxlag")).toBe("5");
+    expect(new URL(buildFileUrl("A.jpg")).searchParams.get("maxlag")).toBe("5");
+  });
+
+  it("retries a maxlag error envelope, honouring Retry-After", async () => {
+    const lagged = () =>
+      Response.json(
+        { error: { code: "maxlag", info: "Waiting for db: 9 seconds lagged" } },
+        { headers: { "Retry-After": "5" } },
+      );
+    const t = setup(lagged, ok);
+    const res = await searchImages({ query: "Riyadh" }, t.deps);
+    expect(res.images).toHaveLength(1);
+    expect(t.calls()).toBe(2);
+    expect(t.waits[0]!).toBeGreaterThanOrEqual(5000);
+  });
+
+  it("recovers from a 503 with Retry-After", async () => {
+    const unavailable = () =>
+      new Response("Service Unavailable", {
+        status: 503,
+        headers: { "Retry-After": "2" },
+      });
+    const t = setup(unavailable, ok);
+    await searchImages({ query: "Riyadh" }, t.deps);
+    expect(t.calls()).toBe(2);
+    expect(t.waits[0]!).toBeGreaterThanOrEqual(2000);
   });
 
   it("parses Retry-After seconds, dates and junk", () => {

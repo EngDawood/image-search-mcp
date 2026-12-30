@@ -277,6 +277,9 @@ export function buildSearchUrl(
   url.searchParams.set("action", "query");
   url.searchParams.set("format", "json");
   url.searchParams.set("formatversion", "2");
+  // Wikimedia etiquette: back off when replica lag exceeds 5s (maxlag
+  // errors are retried below, honouring Retry-After).
+  url.searchParams.set("maxlag", "5");
   url.searchParams.set("generator", "search");
   url.searchParams.set("gsrsearch", gsrsearch);
   // Namespace 6 is File:. Without it a media search returns Commons project pages too.
@@ -295,7 +298,13 @@ export function buildSearchUrl(
 }
 
 /** MediaWiki error codes, sent with HTTP 200, that mean "try again shortly". */
-const TRANSIENT_CODES = new Set(["cirrussearch-too-busy-error", "ratelimited"]);
+const TRANSIENT_CODES = new Set([
+  "cirrussearch-too-busy-error",
+  "ratelimited",
+  // Replica lag over our maxlag=5 — MediaWiki sends this with HTTP 200
+  // (or 503) plus Retry-After; wait and try again.
+  "maxlag",
+]);
 
 function queryCommons<T>(url: string, deps: CommonsDeps): Promise<T> {
   return withRetry(() => queryCommonsOnce<T>(url, deps), deps.sleep);
@@ -439,6 +448,9 @@ export function buildFileUrl(
   url.searchParams.set("action", "query");
   url.searchParams.set("format", "json");
   url.searchParams.set("formatversion", "2");
+  // Wikimedia etiquette: back off when replica lag exceeds 5s (maxlag
+  // errors are retried below, honouring Retry-After).
+  url.searchParams.set("maxlag", "5");
   url.searchParams.set("prop", "imageinfo");
   url.searchParams.set("titles", normalised);
   url.searchParams.set("iiprop", "url|size|mime|extmetadata");
